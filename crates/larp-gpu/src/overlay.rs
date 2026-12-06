@@ -458,14 +458,22 @@ fn raster(panel: &Panel, look: Look) -> Picture {
                 col += cw;
                 continue;
             }
-            if c.is_ascii() {
+            if font::has(c) {
                 let glyph = font::glyph(c);
+                // The glyph's rows over the cell (a capital's mark) go in
+                // the row's spacing above it, left out where there is none.
+                let lift = font::ABOVE as u32 * big;
+                let (glyph, top) = if top >= lift {
+                    (&glyph[..], top - lift)
+                } else {
+                    (&glyph[font::ABOVE..], top)
+                };
                 let left = look.margin + col * CELL_W + big;
                 // The picture's pixels for one of the glyph's.
                 let k = look.scale * big as f32;
                 let (x0, y0) = (px(left), px(top));
                 let x1 = px(left + glyph[0].len() as u32 * big).min(width);
-                let y1 = px(top + GLYPH_H * big).min(height);
+                let y1 = px(top + glyph.len() as u32 * big).min(height);
                 for y in y0..y1 {
                     let (v0, v1) = ((y - y0) as f32 / k, (y + 1 - y0) as f32 / k);
                     for x in x0..x1 {

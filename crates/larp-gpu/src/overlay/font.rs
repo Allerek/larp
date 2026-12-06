@@ -2,7 +2,8 @@
 //! five pixels wide and nine high (seven above the baseline, two below
 //! it), drawn here by hand. `#` is a pixel set; rows top to bottom, split
 //! by `/`. [`glyph`] smooths them to ten by eighteen (Scale2x), which
-//! rounds the diagonals.
+//! rounds the diagonals. Latin letters with marks (ą, é, ü, ...) are those
+//! letters with the mark drawn on in the smoothed pixels, so they match.
 
 /// Glyphs from 0x20 (space) to 0x7E (tilde).
 const GLYPHS: [&str; 95] = [
@@ -103,23 +104,170 @@ const GLYPHS: [&str; 95] = [
     "...../...../.#.../#.#.#/...#./...../...../...../.....", // ~
 ];
 
+/// Glyphs drawn by hand outside ASCII: letters a mark cannot be put on
+/// (Ł, ł, ß, the dotless ı) and the punctuation the translations use.
+const EXTRA: [(char, &str); 15] = [
+    ('Ł', "#..../#..../#.#../##.../#..../#..../#####/...../....."),
+    ('ł', ".##../..#../..#.#/..##./.##../..#../.###./...../....."),
+    ('ß', ".##../#..#./#..#./#.##./#...#/#...#/#.##./#..../....."),
+    ('ı', "...../...../.##../..#../..#../..#../.###./...../....."),
+    ('¿', "..#../...../..#../..#../.#.../#...#/.###./...../....."),
+    ('¡', "..#../...../..#../..#../..#../..#../..#../...../....."),
+    ('×', "...../...../#...#/.#.#./..#../.#.#./#...#/...../....."),
+    ('–', "...../...../...../####./...../...../...../...../....."),
+    ('—', "...../...../...../#####/...../...../...../...../....."),
+    ('‘', "...#./..#../..#../...../...../...../...../...../....."),
+    ('’', "..#../..#../.#.../...../...../...../...../...../....."),
+    ('“', ".#.#./#.#../#.#../...../...../...../...../...../....."),
+    ('”', ".#.#./.#.#./#.#../...../...../...../...../...../....."),
+    ('„', "...../...../...../...../...../.#.#./.#.#./#.#../....."),
+    ('…', "...../...../...../...../...../...../#.#.#/...../....."),
+];
+
+/// A mark put on a letter, drawn in the smoothed glyph's pixels: three
+/// rows, above the letter or below its baseline.
+#[derive(Clone, Copy, Debug)]
+enum Mark {
+    Acute,
+    Grave,
+    Circumflex,
+    Caron,
+    Diaeresis,
+    Dot,
+    Tilde,
+    Breve,
+    Ring,
+    Ogonek,
+    Cedilla,
+}
+
+impl Mark {
+    fn rows(self) -> [&'static str; 3] {
+        match self {
+            Mark::Acute => ["......##..", ".....##...", "....##...."],
+            Mark::Grave => ["..##......", "...##.....", "....##...."],
+            Mark::Circumflex => ["....##....", "...####...", "..##..##.."],
+            Mark::Caron => ["..##..##..", "...####...", "....##...."],
+            Mark::Diaeresis => ["..........", "..##..##..", "..##..##.."],
+            Mark::Dot => ["..........", "....##....", "....##...."],
+            Mark::Tilde => ["..........", "..###..##.", ".##..###.."],
+            Mark::Breve => ["..........", "..##..##..", "...####..."],
+            Mark::Ring => ["...####...", "...#..#...", "...####..."],
+            Mark::Ogonek => ["......##..", ".....##...", "......###."],
+            Mark::Cedilla => ["....##....", ".....##...", "...###...."],
+        }
+    }
+
+    fn below(self) -> bool {
+        matches!(self, Mark::Ogonek | Mark::Cedilla)
+    }
+}
+
+/// A letter with a mark, as the ASCII letter (or dotless ı) it is drawn on
+/// and the mark.
+fn compose(c: char) -> Option<(char, Mark)> {
+    use Mark::*;
+    Some(match c {
+        'À' => ('A', Grave),
+        'Á' => ('A', Acute),
+        'Â' => ('A', Circumflex),
+        'Ã' => ('A', Tilde),
+        'Ä' => ('A', Diaeresis),
+        'Å' => ('A', Ring),
+        'Ą' => ('A', Ogonek),
+        'Ç' => ('C', Cedilla),
+        'Ć' => ('C', Acute),
+        'Č' => ('C', Caron),
+        'È' => ('E', Grave),
+        'É' => ('E', Acute),
+        'Ê' => ('E', Circumflex),
+        'Ë' => ('E', Diaeresis),
+        'Ę' => ('E', Ogonek),
+        'Ě' => ('E', Caron),
+        'Ğ' => ('G', Breve),
+        'Ì' => ('I', Grave),
+        'Í' => ('I', Acute),
+        'Î' => ('I', Circumflex),
+        'Ï' => ('I', Diaeresis),
+        'İ' => ('I', Dot),
+        'Ñ' => ('N', Tilde),
+        'Ń' => ('N', Acute),
+        'Ò' => ('O', Grave),
+        'Ó' => ('O', Acute),
+        'Ô' => ('O', Circumflex),
+        'Õ' => ('O', Tilde),
+        'Ö' => ('O', Diaeresis),
+        'Ś' => ('S', Acute),
+        'Ş' => ('S', Cedilla),
+        'Š' => ('S', Caron),
+        'Ù' => ('U', Grave),
+        'Ú' => ('U', Acute),
+        'Û' => ('U', Circumflex),
+        'Ü' => ('U', Diaeresis),
+        'Ý' => ('Y', Acute),
+        'Ź' => ('Z', Acute),
+        'Ż' => ('Z', Dot),
+        'Ž' => ('Z', Caron),
+        'à' => ('a', Grave),
+        'á' => ('a', Acute),
+        'â' => ('a', Circumflex),
+        'ã' => ('a', Tilde),
+        'ä' => ('a', Diaeresis),
+        'å' => ('a', Ring),
+        'ą' => ('a', Ogonek),
+        'ç' => ('c', Cedilla),
+        'ć' => ('c', Acute),
+        'č' => ('c', Caron),
+        'è' => ('e', Grave),
+        'é' => ('e', Acute),
+        'ê' => ('e', Circumflex),
+        'ë' => ('e', Diaeresis),
+        'ę' => ('e', Ogonek),
+        'ě' => ('e', Caron),
+        'ğ' => ('g', Breve),
+        'ì' => ('ı', Grave),
+        'í' => ('ı', Acute),
+        'î' => ('ı', Circumflex),
+        'ï' => ('ı', Diaeresis),
+        'ñ' => ('n', Tilde),
+        'ń' => ('n', Acute),
+        'ò' => ('o', Grave),
+        'ó' => ('o', Acute),
+        'ô' => ('o', Circumflex),
+        'õ' => ('o', Tilde),
+        'ö' => ('o', Diaeresis),
+        'ś' => ('s', Acute),
+        'ş' => ('s', Cedilla),
+        'š' => ('s', Caron),
+        'ù' => ('u', Grave),
+        'ú' => ('u', Acute),
+        'û' => ('u', Circumflex),
+        'ü' => ('u', Diaeresis),
+        'ý' => ('y', Acute),
+        'ÿ' => ('y', Diaeresis),
+        'ź' => ('z', Acute),
+        'ż' => ('z', Dot),
+        'ž' => ('z', Caron),
+        _ => return None,
+    })
+}
+
 /// A glyph's size before smoothing.
 pub(crate) const WIDTH: usize = 5;
 pub(crate) const HEIGHT: usize = 9;
+/// Smoothed rows a glyph has above its cell, for a capital's mark; the
+/// row's spacing above the cell takes them.
+pub(crate) const ABOVE: usize = 4;
 
-/// The glyph of `c` as rows of bits (bit 4 the left column), a box for
-/// what the font does not have.
-fn rows(c: char) -> [u8; HEIGHT] {
-    let code = c as u32;
-    if !(0x20..0x7F).contains(&code) {
-        return [0x1F, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1F, 0, 0];
-    }
+/// Whether the font draws `c` itself; what it does not is drawn by the
+/// system's font.
+pub(crate) fn has(c: char) -> bool {
+    (' '..='~').contains(&c) || compose(c).is_some() || EXTRA.iter().any(|&(e, _)| e == c)
+}
+
+fn parse(text: &str) -> [u8; HEIGHT] {
     let mut out = [0u8; HEIGHT];
-    for (row, text) in GLYPHS[(code - 0x20) as usize]
-        .split('/')
-        .enumerate()
-        .take(HEIGHT)
-    {
+    for (row, text) in text.split('/').enumerate().take(HEIGHT) {
         out[row] = text
             .bytes()
             .fold(0, |bits, b| (bits << 1) | u8::from(b == b'#'));
@@ -127,16 +275,55 @@ fn rows(c: char) -> [u8; HEIGHT] {
     out
 }
 
-/// The glyph of `c` smoothed to twice its size: `2 * HEIGHT` rows of
-/// `2 * WIDTH` pixels, true where set.
-pub(crate) fn glyph(c: char) -> [[bool; 2 * WIDTH]; 2 * HEIGHT] {
-    let rows = rows(c);
+/// The glyph of `c` as rows of bits (bit 4 the left column), a box for
+/// what the font does not have.
+fn rows(c: char) -> [u8; HEIGHT] {
+    if (' '..='~').contains(&c) {
+        return parse(GLYPHS[(c as u32 - 0x20) as usize]);
+    }
+    match EXTRA.iter().find(|&&(e, _)| e == c) {
+        Some(&(_, text)) => parse(text),
+        None => [0x1F, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1F, 0, 0],
+    }
+}
+
+/// The glyph of `c` smoothed to twice its size: `ABOVE` rows over the
+/// cell, then `2 * HEIGHT` rows of `2 * WIDTH` pixels, true where set.
+pub(crate) fn glyph(c: char) -> [[bool; 2 * WIDTH]; ABOVE + 2 * HEIGHT] {
+    let Some((base, mark)) = compose(c) else {
+        return smooth(rows(c));
+    };
+    let rows = rows(base);
+    let mut out = smooth(rows);
+    let top = mark_top(rows, mark);
+    for (row, text) in mark.rows().iter().enumerate() {
+        for (x, b) in text.bytes().enumerate() {
+            out[top + row][x] |= b == b'#';
+        }
+    }
+    out
+}
+
+/// The smoothed row a mark's first row goes in. Above a small letter the
+/// mark takes the cell's top rows, which it leaves empty; above a capital,
+/// the rows over the cell. A row stays empty between mark and letter.
+fn mark_top(rows: [u8; HEIGHT], mark: Mark) -> usize {
+    if mark.below() {
+        ABOVE + 14
+    } else if rows[0] == 0 && rows[1] == 0 {
+        ABOVE
+    } else {
+        0
+    }
+}
+
+fn smooth(rows: [u8; HEIGHT]) -> [[bool; 2 * WIDTH]; ABOVE + 2 * HEIGHT] {
     let at = |x: isize, y: isize| {
         (0..WIDTH as isize).contains(&x)
             && (0..HEIGHT as isize).contains(&y)
             && rows[y as usize] >> (WIDTH as isize - 1 - x) & 1 != 0
     };
-    let mut out = [[false; 2 * WIDTH]; 2 * HEIGHT];
+    let mut out = [[false; 2 * WIDTH]; ABOVE + 2 * HEIGHT];
     for y in 0..HEIGHT as isize {
         for x in 0..WIDTH as isize {
             // Scale2x: each pixel becomes four, a corner taking the colour
@@ -164,7 +351,7 @@ pub(crate) fn glyph(c: char) -> [[bool; 2 * WIDTH]; 2 * HEIGHT] {
             } else {
                 p
             };
-            let (ox, oy) = (2 * x as usize, 2 * y as usize);
+            let (ox, oy) = (2 * x as usize, ABOVE + 2 * y as usize);
             out[oy][ox] = e0;
             out[oy][ox + 1] = e1;
             out[oy + 1][ox] = e2;
@@ -422,5 +609,54 @@ mod windows_gdi {
         }
         cache.lock().unwrap_or_else(|e| e.into_inner()).insert(key, alpha.clone());
         Some(alpha)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every letter and sign the Latin-script translations use is drawn by
+    /// this font, not left to the system's.
+    #[test]
+    fn latin_translations_need_no_system_font() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../locales");
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_stem().unwrap().to_string_lossy().into_owned();
+            if path.extension().is_none_or(|e| e != "json") || name.starts_with("zh") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let missing: String = text.chars().filter(|&c| !c.is_control() && !has(c)).collect();
+            assert!(missing.is_empty(), "{name}: not drawn by the overlay font: {missing}");
+        }
+    }
+
+    /// A mark above a letter leaves an empty row between itself and it.
+    #[test]
+    fn marks_above_do_not_touch_their_letters() {
+        for code in 0xC0..0x180 {
+            let Some((base, mark)) = char::from_u32(code).and_then(compose) else {
+                continue;
+            };
+            if mark.below() {
+                continue;
+            }
+            let letter = smooth(rows(base));
+            let gap = mark_top(rows(base), mark) + 3;
+            assert!(letter[gap].iter().all(|&p| !p), "{base} under {mark:?}: no empty row");
+        }
+    }
+
+    #[test]
+    #[ignore = "prints the glyphs to look at"]
+    fn print_glyphs() {
+        for c in "Zażółć gęślą jaźń ŻÓŁĆ ŚĆŃ ĄĘ Łł ÄÖÜß éèêàç ñãõ ğİıŞş ¿×—„”’…".chars() {
+            println!("{c}");
+            for row in glyph(c) {
+                println!("{}", row.iter().map(|&p| if p { '#' } else { '.' }).collect::<String>());
+            }
+        }
     }
 }
